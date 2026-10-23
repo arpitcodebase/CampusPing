@@ -98,6 +98,12 @@ export default function DashboardScreen({ navigation }) {
           variant="secondary"
           onPress={() => navigation.navigate('DeadlineSearch')}
         />
+        <View style={{ height: 10 }} />
+        <PrimaryButton
+          title="Study schedule"
+          variant="secondary"
+          onPress={() => navigation.navigate('StudySchedule')}
+        />
 
         {queue.length > 0 ? (
           <View style={styles.section}>

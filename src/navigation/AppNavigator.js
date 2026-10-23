@@ -9,6 +9,7 @@ import DashboardScreen from '../screens/DashboardScreen';
 import AddTaskScreen from '../screens/AddTaskScreen';
 import TaskDetailsScreen from '../screens/TaskDetailsScreen';
 import DeadlineSearchScreen from '../screens/DeadlineSearchScreen';
+import StudyScheduleScreen from '../screens/StudyScheduleScreen';
 import { colors } from '../utils/theme';
 
 const Stack = createNativeStackNavigator();
@@ -47,6 +48,11 @@ export default function AppNavigator() {
               name="DeadlineSearch"
               component={DeadlineSearchScreen}
               options={{ headerShown: true, title: 'Search by deadline' }}
+            />
+            <Stack.Screen
+              name="StudySchedule"
+              component={StudyScheduleScreen}
+              options={{ headerShown: true, title: 'Study schedule' }}
             />
           </>
         ) : (
