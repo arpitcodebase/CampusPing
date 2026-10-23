@@ -5,10 +5,12 @@ import { useAuth } from '../context/AuthContext';
 import { useTasks } from '../context/TasksContext';
 import { logoutUser } from '../services/authService';
 import { getTaskStatus } from '../utils/dateUtils';
+import { getTopPriorityTasks } from '../algorithms/priorityScore';
 import FormInput from '../components/FormInput';
 import PrimaryButton from '../components/PrimaryButton';
 import Chip from '../components/Chip';
 import TaskCard from '../components/TaskCard';
+import FocusList from '../components/FocusList';
 import { colors } from '../utils/theme';
 
 const FILTERS = [
@@ -33,6 +35,7 @@ export default function DashboardScreen({ navigation }) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
   const [newestFirst, setNewestFirst] = useState(false);
+  const [showFullQueue, setShowFullQueue] = useState(false);
 
   const stats = useMemo(() => {
     const now = new Date();
@@ -44,6 +47,12 @@ export default function DashboardScreen({ navigation }) {
     });
     return { total: tasks.length, completed, pending: tasks.length - completed, overdue };
   }, [tasks]);
+
+  // Min-Heap priority queue: the most urgent pending tasks, most urgent first.
+  const queue = useMemo(
+    () => getTopPriorityTasks(tasks, showFullQueue ? Infinity : 3, new Date()),
+    [tasks, showFullQueue]
+  );
 
   const visibleTasks = useMemo(() => {
     const now = new Date();
@@ -59,6 +68,8 @@ export default function DashboardScreen({ navigation }) {
     // tasks is already sorted ascending by Merge Sort; reverse for latest-first.
     return newestFirst ? filtered.reverse() : filtered;
   }, [tasks, search, filter, newestFirst]);
+
+  const openTask = (task) => navigation.navigate('TaskDetails', { taskId: task.id });
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -87,6 +98,26 @@ export default function DashboardScreen({ navigation }) {
           variant="secondary"
           onPress={() => navigation.navigate('DeadlineSearch')}
         />
+
+        {queue.length > 0 ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Focus now</Text>
+            <Text style={styles.algoNote}>
+              Min-Heap priority queue. Score = hours left - hours of work - 6 x importance
+              (lower = more urgent).
+            </Text>
+            <FocusList items={queue} onPressTask={openTask} />
+            {stats.pending > 3 ? (
+              <View style={styles.chipRow}>
+                <Chip
+                  label={showFullQueue ? 'Show top 3 only' : `Show full queue (${stats.pending})`}
+                  selected={showFullQueue}
+                  onPress={() => setShowFullQueue((v) => !v)}
+                />
+              </View>
+            ) : null}
+          </View>
+        ) : null}
 
         <View style={{ height: 16 }} />
         <FormInput
@@ -128,11 +159,7 @@ export default function DashboardScreen({ navigation }) {
         ) : null}
 
         {visibleTasks.map((task) => (
-          <TaskCard
-            key={task.id}
-            task={task}
-            onPress={() => navigation.navigate('TaskDetails', { taskId: task.id })}
-          />
+          <TaskCard key={task.id} task={task} onPress={() => openTask(task)} />
         ))}
       </ScrollView>
     </SafeAreaView>
@@ -149,6 +176,8 @@ const styles = StyleSheet.create({
   stat: { flex: 1, backgroundColor: colors.card, borderRadius: 12, padding: 10, marginRight: 8, alignItems: 'center' },
   statValue: { fontSize: 22, fontWeight: '700' },
   statLabel: { fontSize: 12, color: colors.muted },
+  section: { marginTop: 20 },
+  sectionTitle: { fontSize: 18, fontWeight: '700', color: colors.text, marginBottom: 2 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap' },
   algoNote: { fontSize: 12, color: colors.muted, marginBottom: 10 },
   error: { color: colors.danger, fontSize: 14, marginBottom: 8 },
