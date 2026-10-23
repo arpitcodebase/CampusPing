@@ -28,3 +28,19 @@ export function toDate(value) {
   export function isOverdue(task, now = new Date()) {
     return !task.completed && toMillis(task.deadline) < now.getTime();
   }
+
+
+  const URGENT_WINDOW_MS = 24 * 60 * 60 * 1000; // due within 24 hours = "urgent"
+
+// Returns 'completed' | 'overdue' | 'urgent' | 'upcoming'
+export function getTaskStatus(task, now = new Date()) {
+  if (task.completed) return 'completed';
+  const remaining = toMillis(task.deadline) - now.getTime();
+  if (remaining < 0) return 'overdue';
+  if (remaining <= URGENT_WINDOW_MS) return 'urgent';
+  return 'upcoming';
+}
+
+export function formatTaskType(type) {
+  return type === 'quiz' ? 'Quiz' : 'Assignment';
+}

@@ -6,6 +6,8 @@ import LoginScreen from '../screens/LoginScreen';
 import RegisterScreen from '../screens/RegisterScreen';
 import ForgotPasswordScreen from '../screens/ForgotPasswordScreen';
 import DashboardScreen from '../screens/DashboardScreen';
+import AddTaskScreen from '../screens/AddTaskScreen';
+import TaskDetailsScreen from '../screens/TaskDetailsScreen';
 import { colors } from '../utils/theme';
 
 const Stack = createNativeStackNavigator();
@@ -13,7 +15,6 @@ const Stack = createNativeStackNavigator();
 export default function AppNavigator() {
   const { user, initializing } = useAuth();
 
-  // Wait until Firebase has restored (or not) a saved session.
   if (initializing) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background }}>
@@ -26,7 +27,22 @@ export default function AppNavigator() {
     <NavigationContainer>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {user ? (
-          <Stack.Screen name="Dashboard" component={DashboardScreen} />
+          <>
+            <Stack.Screen name="Dashboard" component={DashboardScreen} />
+            <Stack.Screen
+              name="AddTask"
+              component={AddTaskScreen}
+              options={({ route }) => ({
+                headerShown: true,
+                title: route.params?.taskId ? 'Edit task' : 'Add task',
+              })}
+            />
+            <Stack.Screen
+              name="TaskDetails"
+              component={TaskDetailsScreen}
+              options={{ headerShown: true, title: 'Task details' }}
+            />
+          </>
         ) : (
           <>
             <Stack.Screen name="Login" component={LoginScreen} />

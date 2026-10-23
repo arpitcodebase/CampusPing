@@ -1,133 +1,121 @@
-import { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
+import { useTasks } from '../context/TasksContext';
 import { logoutUser } from '../services/authService';
-import {
-  createTask,
-  deleteTask,
-  getTaskErrorMessage,
-  setTaskCompleted,
-  subscribeToTasks,
-} from '../services/taskService';
-import { runSecurityChecks } from '../dev/securityChecks';
-import { formatDateTime, isOverdue } from '../utils/dateUtils';
+import { getTaskStatus } from '../utils/dateUtils';
+import FormInput from '../components/FormInput';
 import PrimaryButton from '../components/PrimaryButton';
+import Chip from '../components/Chip';
+import TaskCard from '../components/TaskCard';
 import { colors } from '../utils/theme';
 
-export default function DashboardScreen() {
+const FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'pending', label: 'Pending' },
+  { key: 'completed', label: 'Completed' },
+  { key: 'overdue', label: 'Overdue' },
+];
+
+function StatCard({ label, value, color }) {
+  return (
+    <View style={styles.stat}>
+      <Text style={[styles.statValue, { color }]}>{value}</Text>
+      <Text style={styles.statLabel}>{label}</Text>
+    </View>
+  );
+}
+
+export default function DashboardScreen({ navigation }) {
   const { user } = useAuth();
-  const [tasks, setTasks] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [fromCache, setFromCache] = useState(false);
-  const [error, setError] = useState('');
-  const [checkResults, setCheckResults] = useState([]);
-  const [busy, setBusy] = useState(false);
+  const { tasks, loading, error, fromCache } = useTasks();
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState('all');
 
-  useEffect(() => {
-    if (!user) return undefined;
-    const unsubscribe = subscribeToTasks(
-      user.uid,
-      (list, meta) => {
-        setTasks(list);
-        setFromCache(meta.fromCache);
-        setLoading(false);
-        setError('');
-      },
-      (err) => {
-        setError(getTaskErrorMessage(err));
-        setLoading(false);
-      }
-    );
-    return unsubscribe;
-  }, [user]);
+  const stats = useMemo(() => {
+    const now = new Date();
+    let completed = 0;
+    let overdue = 0;
+    tasks.forEach((t) => {
+      if (t.completed) completed += 1;
+      else if (getTaskStatus(t, now) === 'overdue') overdue += 1;
+    });
+    return { total: tasks.length, completed, pending: tasks.length - completed, overdue };
+  }, [tasks]);
 
-  const addSample = async () => {
-    setBusy(true);
-    try {
-      await createTask(user.uid, {
-        title: 'Sample: Database assignment',
-        description: '',
-        type: 'assignment',
-        deadline: new Date(Date.now() + 24 * 60 * 60 * 1000),
-        estimatedMinutes: 90,
-        importance: 4,
-        reminderMinutes: 60,
-      });
-    } catch (err) {
-      Alert.alert('Could not add task', err.fieldErrors ? 'Invalid data' : getTaskErrorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const runChecks = async () => {
-    setBusy(true);
-    setCheckResults(['Running...']);
-    setCheckResults(await runSecurityChecks(user.uid, tasks[0]));
-    setBusy(false);
-  };
+  const visibleTasks = useMemo(() => {
+    const now = new Date();
+    const needle = search.trim().toLowerCase();
+    return tasks.filter((t) => {
+      if (needle && !t.title.toLowerCase().includes(needle)) return false;
+      const status = getTaskStatus(t, now);
+      if (filter === 'pending') return !t.completed;
+      if (filter === 'completed') return t.completed;
+      if (filter === 'overdue') return status === 'overdue';
+      return true;
+    });
+  }, [tasks, search, filter]);
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.container}>
-        <Text style={styles.title}>Hello, {user?.displayName || 'student'}</Text>
-        <Text style={styles.note}>Temporary data-layer test screen</Text>
-
-        <PrimaryButton title="Add sample task" onPress={addSample} loading={busy} />
-        <View style={styles.gap} />
-        <PrimaryButton title="Run security checks" onPress={runChecks} disabled={busy} variant="secondary" />
-
-        {checkResults.length > 0 && (
-          <View style={styles.card}>
-            {checkResults.map((line, i) => (
-              <Text key={i} style={[styles.result, line.startsWith('PASS') ? styles.pass : styles.bad]}>
-                {line}
-              </Text>
-            ))}
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <View style={styles.header}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.hello}>Hello, {user?.displayName || 'student'}</Text>
+            <Text style={styles.sub}>
+              Your deadlines{fromCache ? ' (offline - will sync)' : ''}
+            </Text>
           </View>
-        )}
+          <PrimaryButton title="Log out" variant="secondary" onPress={logoutUser} />
+        </View>
 
-        <Text style={styles.section}>
-          Tasks ({tasks.length}){fromCache ? ' - offline/cached' : ''}
-        </Text>
-        {loading ? <Text style={styles.note}>Loading...</Text> : null}
-        {error ? <Text style={styles.bad}>{error}</Text> : null}
+        <View style={styles.statsRow}>
+          <StatCard label="Total" value={stats.total} color={colors.text} />
+          <StatCard label="Pending" value={stats.pending} color={colors.primary} />
+          <StatCard label="Done" value={stats.completed} color="#067647" />
+          <StatCard label="Overdue" value={stats.overdue} color={colors.danger} />
+        </View>
+
+        <PrimaryButton title="+ Add task" onPress={() => navigation.navigate('AddTask')} />
+
+        <View style={{ height: 16 }} />
+        <FormInput
+          label="Search"
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Search by title"
+          autoCapitalize="none"
+        />
+        <View style={styles.chipRow}>
+          {FILTERS.map((f) => (
+            <Chip key={f.key} label={f.label} selected={filter === f.key} onPress={() => setFilter(f.key)} />
+          ))}
+        </View>
+
+        {loading ? <Text style={styles.sub}>Loading your tasks...</Text> : null}
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+
         {!loading && tasks.length === 0 ? (
-          <Text style={styles.note}>No tasks yet. Add a sample task.</Text>
+          <View style={styles.empty}>
+            <Text style={styles.emptyTitle}>No tasks yet</Text>
+            <Text style={styles.sub}>Tap "+ Add task" to add your first assignment or quiz.</Text>
+          </View>
+        ) : null}
+        {!loading && tasks.length > 0 && visibleTasks.length === 0 ? (
+          <View style={styles.empty}>
+            <Text style={styles.emptyTitle}>No matching tasks</Text>
+            <Text style={styles.sub}>Try a different search or filter.</Text>
+          </View>
         ) : null}
 
-        {tasks.map((task) => (
-          <View key={task.id} style={styles.card}>
-            <Text style={styles.taskTitle}>{task.title}</Text>
-            <Text style={styles.line}>
-              {task.type} | due {formatDateTime(task.deadline)}
-            </Text>
-            <Text style={[styles.line, isOverdue(task) ? styles.bad : null]}>
-              {task.completed ? 'Completed' : isOverdue(task) ? 'OVERDUE' : 'Pending'} | importance {task.importance} | {task.estimatedMinutes} min
-            </Text>
-            <View style={styles.row}>
-              <View style={styles.flex}>
-                <PrimaryButton
-                  title={task.completed ? 'Mark incomplete' : 'Mark complete'}
-                  variant="secondary"
-                  onPress={() => setTaskCompleted(user.uid, task.id, !task.completed)}
-                />
-              </View>
-              <View style={styles.gapH} />
-              <View style={styles.flex}>
-                <PrimaryButton
-                  title="Delete"
-                  variant="secondary"
-                  onPress={() => deleteTask(user.uid, task.id)}
-                />
-              </View>
-            </View>
-          </View>
+        {visibleTasks.map((task) => (
+          <TaskCard
+            key={task.id}
+            task={task}
+            onPress={() => navigation.navigate('TaskDetails', { taskId: task.id })}
+          />
         ))}
-
-        <View style={styles.gap} />
-        <PrimaryButton title="Log out" onPress={logoutUser} variant="secondary" />
       </ScrollView>
     </SafeAreaView>
   );
@@ -135,18 +123,16 @@ export default function DashboardScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  container: { padding: 20, paddingBottom: 48 },
-  title: { fontSize: 24, fontWeight: '700', color: colors.text },
-  note: { fontSize: 13, color: colors.muted, marginBottom: 14 },
-  section: { fontSize: 18, fontWeight: '700', color: colors.text, marginTop: 20, marginBottom: 8 },
-  card: { backgroundColor: colors.card, borderRadius: 10, padding: 12, marginTop: 10 },
-  taskTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
-  line: { fontSize: 13, color: colors.muted, marginTop: 2 },
-  result: { fontSize: 13, marginBottom: 4 },
-  pass: { color: colors.success },
-  bad: { color: colors.danger, fontSize: 13 },
-  row: { flexDirection: 'row', marginTop: 10 },
-  flex: { flex: 1 },
-  gap: { height: 10 },
-  gapH: { width: 8 },
+  content: { padding: 20, paddingBottom: 48 },
+  header: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
+  hello: { fontSize: 22, fontWeight: '700', color: colors.text },
+  sub: { fontSize: 13, color: colors.muted },
+  statsRow: { flexDirection: 'row', marginBottom: 16 },
+  stat: { flex: 1, backgroundColor: colors.card, borderRadius: 12, padding: 10, marginRight: 8, alignItems: 'center' },
+  statValue: { fontSize: 22, fontWeight: '700' },
+  statLabel: { fontSize: 12, color: colors.muted },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap' },
+  error: { color: colors.danger, fontSize: 14, marginBottom: 8 },
+  empty: { alignItems: 'center', padding: 24 },
+  emptyTitle: { fontSize: 17, fontWeight: '700', color: colors.text, marginBottom: 4 },
 });
