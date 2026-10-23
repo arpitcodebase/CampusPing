@@ -1,0 +1,85 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // ---------- User profile: users/{uid} ----------
+    match /users/{uid} {
+
+      function validDisplayName(d) {
+        return d.displayName is string
+          && d.displayName.size() >= 1
+          && d.displayName.size() <= 50;
+      }
+
+      allow read: if isOwner(uid);
+
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['displayName', 'email', 'createdAt'])
+        && request.resource.data.keys().hasAll(['displayName', 'email', 'createdAt'])
+        && validDisplayName(request.resource.data)
+        && request.resource.data.email is string
+        && request.resource.data.email.lower() == request.auth.token.email.lower()
+        && request.resource.data.createdAt == request.time;
+
+      // Only displayName may change; the result is validated.
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName'])
+        && validDisplayName(request.resource.data);
+
+      allow delete: if false;
+
+      // ---------- Tasks: users/{uid}/tasks/{taskId} ----------
+      match /tasks/{taskId} {
+
+        function validTask(d) {
+          return d.keys().hasOnly([
+              'title', 'description', 'type', 'deadline', 'estimatedMinutes',
+              'importance', 'reminderMinutes', 'completed',
+              'createdAt', 'updatedAt', 'notificationId'
+            ])
+            && d.keys().hasAll([
+              'title', 'description', 'type', 'deadline', 'estimatedMinutes',
+              'importance', 'reminderMinutes', 'completed',
+              'createdAt', 'updatedAt', 'notificationId'
+            ])
+            && d.title is string && d.title.size() >= 1 && d.title.size() <= 100
+            && d.description is string && d.description.size() <= 1000
+            && d.type in ['assignment', 'quiz']
+            && d.deadline is timestamp
+            && d.estimatedMinutes is int
+            && d.estimatedMinutes >= 1 && d.estimatedMinutes <= 1440
+            && d.importance is int && d.importance >= 1 && d.importance <= 5
+            && d.reminderMinutes is int
+            && d.reminderMinutes >= 0 && d.reminderMinutes <= 10080
+            && d.completed is bool
+            && d.createdAt is timestamp
+            && d.updatedAt is timestamp
+            && (d.notificationId == null || d.notificationId is string);
+        }
+
+        allow read: if isOwner(uid);
+
+        allow create: if isOwner(uid)
+          && validTask(request.resource.data)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if isOwner(uid)
+          && validTask(request.resource.data)
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if isOwner(uid);
+      }
+    }
+  }
+}
