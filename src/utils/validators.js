@@ -22,3 +22,43 @@ export function validatePassword(password) {
   }
   return null;
 }
+
+
+export const TASK_TYPES = ['assignment', 'quiz'];
+
+// Returns an object of field errors. An empty object means valid.
+export function validateTaskInput(input) {
+  const errors = {};
+  const title = (input.title ?? '').trim();
+
+  if (title.length === 0) errors.title = 'Please enter a title.';
+  else if (title.length > 100) errors.title = 'Title must be 100 characters or fewer.';
+
+  if ((input.description ?? '').length > 1000) {
+    errors.description = 'Description must be 1000 characters or fewer.';
+  }
+
+  if (!TASK_TYPES.includes(input.type)) errors.type = 'Choose Assignment or Quiz.';
+
+  const deadline = input.deadline;
+  if (!(deadline instanceof Date) || Number.isNaN(deadline.getTime())) {
+    errors.deadline = 'Please choose a valid deadline date and time.';
+  }
+
+  const minutes = input.estimatedMinutes;
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
+    errors.estimatedMinutes = 'Estimated time must be a whole number from 1 to 1440 minutes.';
+  }
+
+  const importance = input.importance;
+  if (!Number.isInteger(importance) || importance < 1 || importance > 5) {
+    errors.importance = 'Importance must be a whole number from 1 to 5.';
+  }
+
+  const reminder = input.reminderMinutes;
+  if (!Number.isInteger(reminder) || reminder < 0 || reminder > 10080) {
+    errors.reminderMinutes = 'Reminder must be 0 to 10080 minutes (7 days) before the deadline.';
+  }
+
+  return errors;
+}
