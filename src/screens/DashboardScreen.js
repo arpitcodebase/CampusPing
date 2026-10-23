@@ -81,6 +81,12 @@ export default function DashboardScreen({ navigation }) {
         </View>
 
         <PrimaryButton title="+ Add task" onPress={() => navigation.navigate('AddTask')} />
+        <View style={{ height: 10 }} />
+        <PrimaryButton
+          title="Search by deadline"
+          variant="secondary"
+          onPress={() => navigation.navigate('DeadlineSearch')}
+        />
 
         <View style={{ height: 16 }} />
         <FormInput
