@@ -4,8 +4,6 @@ import {
     deleteDoc,
     doc,
     onSnapshot,
-    orderBy,
-    query,
     serverTimestamp,
     Timestamp,
     updateDoc,
@@ -61,9 +59,10 @@ import {
   // Live listener. Calls onData(tasks, { fromCache }) on every change.
   // fromCache is true when the data came from the device (offline/not yet synced).
   export function subscribeToTasks(uid, onData, onError) {
-    const q = query(tasksCollection(uid), orderBy('deadline', 'asc'));
+    // No orderBy on purpose: tasks are sorted by our own Merge Sort
+    // (see TasksContext), not by the database.
     return onSnapshot(
-      q,
+      tasksCollection(uid),
       (snapshot) => {
         const tasks = snapshot.docs.map(fromSnapshot);
         onData(tasks, { fromCache: snapshot.metadata.fromCache });

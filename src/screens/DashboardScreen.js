@@ -32,6 +32,7 @@ export default function DashboardScreen({ navigation }) {
   const { tasks, loading, error, fromCache } = useTasks();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
+  const [newestFirst, setNewestFirst] = useState(false);
 
   const stats = useMemo(() => {
     const now = new Date();
@@ -47,7 +48,7 @@ export default function DashboardScreen({ navigation }) {
   const visibleTasks = useMemo(() => {
     const now = new Date();
     const needle = search.trim().toLowerCase();
-    return tasks.filter((t) => {
+    const filtered = tasks.filter((t) => {
       if (needle && !t.title.toLowerCase().includes(needle)) return false;
       const status = getTaskStatus(t, now);
       if (filter === 'pending') return !t.completed;
@@ -55,7 +56,9 @@ export default function DashboardScreen({ navigation }) {
       if (filter === 'overdue') return status === 'overdue';
       return true;
     });
-  }, [tasks, search, filter]);
+    // tasks is already sorted ascending by Merge Sort; reverse for latest-first.
+    return newestFirst ? filtered.reverse() : filtered;
+  }, [tasks, search, filter, newestFirst]);
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -92,6 +95,15 @@ export default function DashboardScreen({ navigation }) {
             <Chip key={f.key} label={f.label} selected={filter === f.key} onPress={() => setFilter(f.key)} />
           ))}
         </View>
+
+        <View style={styles.chipRow}>
+          <Chip
+            label={newestFirst ? 'Latest deadline first' : 'Earliest deadline first'}
+            selected
+            onPress={() => setNewestFirst((v) => !v)}
+          />
+        </View>
+        <Text style={styles.algoNote}>Sorted by deadline using Merge Sort, O(n log n)</Text>
 
         {loading ? <Text style={styles.sub}>Loading your tasks...</Text> : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -132,6 +144,7 @@ const styles = StyleSheet.create({
   statValue: { fontSize: 22, fontWeight: '700' },
   statLabel: { fontSize: 12, color: colors.muted },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap' },
+  algoNote: { fontSize: 12, color: colors.muted, marginBottom: 10 },
   error: { color: colors.danger, fontSize: 14, marginBottom: 8 },
   empty: { alignItems: 'center', padding: 24 },
   emptyTitle: { fontSize: 17, fontWeight: '700', color: colors.text, marginBottom: 4 },
