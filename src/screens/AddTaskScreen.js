@@ -11,6 +11,8 @@ import FormInput from '../components/FormInput';
 import PrimaryButton from '../components/PrimaryButton';
 import Chip from '../components/Chip';
 import { colors } from '../utils/theme';
+import { useNotifications } from '../context/NotificationsContext';
+import { getReminderStatus } from '../utils/reminderUtils';
 
 const REMINDER_OPTIONS = [
   { label: 'At deadline', value: 0 },
@@ -29,6 +31,7 @@ function defaultDeadline() {
 export default function AddTaskScreen({ navigation, route }) {
   const { user } = useAuth();
   const { tasks } = useTasks();
+  const { permission, requestPermission } = useNotifications();//new line
   const taskId = route.params?.taskId;
   const existing = taskId ? tasks.find((t) => t.id === taskId) : null;
 
@@ -89,10 +92,28 @@ export default function AddTaskScreen({ navigation, route }) {
     try {
       if (taskId) await updateTask(user.uid, taskId, input);
       else await createTask(user.uid, input);
-      navigation.goBack();
     } catch (error) {
       Alert.alert('Could not save task', getTaskErrorMessage(error));
       setSaving(false);
+      return;
+    }
+
+    // The task is saved. This is a natural moment to ask for notification permission.
+    try {
+      if (permission === 'undetermined') await requestPermission();
+    } catch (error) {
+      console.warn('Permission request failed', error);
+    }
+
+    const reminder = getReminderStatus({ ...input, completed: false });
+    if (reminder.state === 'passed') {
+      Alert.alert(
+        'Task saved',
+        'The reminder time has already passed, so no reminder will be sent for this task.',
+        [{ text: 'OK', onPress: () => navigation.goBack() }]
+      );
+    } else {
+      navigation.goBack();
     }
   };
 

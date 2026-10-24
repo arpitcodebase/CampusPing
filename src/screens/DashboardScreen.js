@@ -12,6 +12,7 @@ import Chip from '../components/Chip';
 import TaskCard from '../components/TaskCard';
 import FocusList from '../components/FocusList';
 import { colors } from '../utils/theme';
+import { useAutoBriefing } from '../hooks/useAutoBriefing';
 
 const FILTERS = [
   { key: 'all', label: 'All' },
@@ -34,6 +35,7 @@ export default function DashboardScreen({ navigation }) {
   const { tasks, loading, error, fromCache } = useTasks();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
+  const autoSpeak = useAutoBriefing();
   const [newestFirst, setNewestFirst] = useState(false);
   const [showFullQueue, setShowFullQueue] = useState(false);
 
@@ -83,7 +85,16 @@ export default function DashboardScreen({ navigation }) {
           </View>
           <PrimaryButton title="Log out" variant="secondary" onPress={logoutUser} />
         </View>
+        <View style={styles.chipRow}>
+          <Chip
+            label={autoSpeak.enabled ? 'Auto-speak: On' : 'Auto-speak: Off'}
+            selected={autoSpeak.enabled}
+            onPress={() => autoSpeak.setEnabled(!autoSpeak.enabled)}
+          />
+          <Chip label="Speak summary" selected={false} onPress={autoSpeak.speakNow} />
+        </View>
 
+        
         <View style={styles.statsRow}>
           <StatCard label="Total" value={stats.total} color={colors.text} />
           <StatCard label="Pending" value={stats.pending} color={colors.primary} />
@@ -103,6 +114,12 @@ export default function DashboardScreen({ navigation }) {
           title="Study schedule"
           variant="secondary"
           onPress={() => navigation.navigate('StudySchedule')}
+        />
+        <View style={{ height: 10 }} />
+        <PrimaryButton
+          title="Notifications & reminders"
+          variant="secondary"
+          onPress={() => navigation.navigate('Notifications')}
         />
 
         {queue.length > 0 ? (

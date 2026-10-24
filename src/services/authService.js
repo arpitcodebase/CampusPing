@@ -7,6 +7,7 @@ import {
   } from 'firebase/auth';
   import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
   import { auth, db } from '../config/firebase';
+  import { cancelAllTaskReminders } from './notificationService';
   
   // Turns Firebase error codes into messages a student can understand.
   export function getAuthErrorMessage(error) {
@@ -76,6 +77,12 @@ import {
   }
   
   export async function logoutUser() {
+    // Do not leave this user's reminders on the phone for the next person.
+    try {
+      await cancelAllTaskReminders();
+    } catch (error) {
+      console.warn('Could not cancel reminders on logout', error);
+    }
     await signOut(auth);
   }
   

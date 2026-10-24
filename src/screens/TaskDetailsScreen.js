@@ -1,10 +1,14 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as Speech from 'expo-speech';
 import { useAuth } from '../context/AuthContext';
 import { useTasks } from '../context/TasksContext';
+import { useNotifications } from '../context/NotificationsContext';
 import { deleteTask, getTaskErrorMessage, setTaskCompleted } from '../services/taskService';
 import { formatDateTime, formatTaskType, getTaskStatus } from '../utils/dateUtils';
+import { getReminderStatus } from '../utils/reminderUtils';
+import { buildSpokenReminder } from '../utils/speechText';
 import PrimaryButton from '../components/PrimaryButton';
 import { colors, statusStyles } from '../utils/theme';
 
@@ -17,9 +21,31 @@ function Row({ label, value }) {
   );
 }
 
+function reminderText(task, permission) {
+  const status = getReminderStatus(task);
+  switch (status.state) {
+    case 'completed':
+      return 'Off (task completed)';
+    case 'overdue':
+      return 'Off (deadline passed)';
+    case 'passed':
+      return 'Time already passed, no reminder';
+    case 'scheduled':
+        if (permission === 'granted') return formatDateTime(status.at);
+        if (permission === 'unavailable') {
+          return `${formatDateTime(status.at)} (reminders unavailable in this app)`;
+        }
+        return `${formatDateTime(status.at)} (notifications are off)`;
+    default:
+      return 'Not available';
+  }
+}
+
 export default function TaskDetailsScreen({ navigation, route }) {
   const { user } = useAuth();
   const { tasks, loading } = useTasks();
+  const { permission } = useNotifications();
+  const [speaking, setSpeaking] = useState(false);
   const task = tasks.find((t) => t.id === route.params?.taskId);
 
   // If the task disappears (for example it was deleted), leave this screen.
@@ -27,9 +53,30 @@ export default function TaskDetailsScreen({ navigation, route }) {
     if (!loading && !task) navigation.goBack();
   }, [loading, task, navigation]);
 
+  // Stop talking when leaving this screen.
+  useEffect(() => {
+    return () => {
+      Speech.stop();
+    };
+  }, []);
+
   if (!task) return null;
 
   const status = statusStyles[getTaskStatus(task)];
+
+  const toggleSpeak = () => {
+    if (speaking) {
+      Speech.stop();
+      setSpeaking(false);
+      return;
+    }
+    setSpeaking(true);
+    Speech.speak(buildSpokenReminder(task), {
+      onDone: () => setSpeaking(false),
+      onStopped: () => setSpeaking(false),
+      onError: () => setSpeaking(false),
+    });
+  };
 
   const toggleComplete = async () => {
     try {
@@ -72,11 +119,18 @@ export default function TaskDetailsScreen({ navigation, route }) {
           <Row label="Estimated time" value={`${task.estimatedMinutes} min`} />
           <Row label="Importance" value={`${task.importance} / 5`} />
           <Row
-            label="Reminder"
+            label="Reminder setting"
             value={task.reminderMinutes === 0 ? 'At deadline' : `${task.reminderMinutes} min before`}
           />
+          <Row label="Reminder fires" value={reminderText(task, permission)} />
         </View>
 
+        <PrimaryButton
+          title={speaking ? 'Stop speaking' : 'Speak'}
+          variant="secondary"
+          onPress={toggleSpeak}
+        />
+        <View style={styles.gap} />
         <PrimaryButton
           title={task.completed ? 'Mark incomplete' : 'Mark complete'}
           onPress={toggleComplete}
